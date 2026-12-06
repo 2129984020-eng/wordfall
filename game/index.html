@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wordfall — catch letters, spell words</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    background: linear-gradient(160deg, #0f1026 0%, #1b1f4b 55%, #0b3b4d 100%);
+    color: #eef1ff; min-height: 100vh; display: flex; flex-direction: column;
+    align-items: center; justify-content: flex-start; padding: 14px 10px 20px;
+    user-select: none; overflow-x: hidden;
+  }
+  #app { width: 100%; max-width: 520px; }
+  header { text-align: center; margin-bottom: 8px; }
+  h1 {
+    font-size: 34px; letter-spacing: 6px; font-weight: 800;
+    background: linear-gradient(90deg, #ffd166, #ff7b7b, #7bd7ff);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .tagline { font-size: 13px; color: #aab3e0; margin-top: 2px; }
+  #hud {
+    display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; justify-content: center;
+  }
+  .pill {
+    background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14);
+    border-radius: 999px; padding: 5px 12px; font-size: 14px; white-space: nowrap;
+  }
+  .pill b { color: #ffd166; }
+  #lives { color: #ff7b7b; letter-spacing: 2px; }
+  #comboPill.hot { border-color: #ffd166; box-shadow: 0 0 10px rgba(255,209,102,.45); }
+  #fieldWrap { position: relative; }
+  #field {
+    position: relative; width: 100%; height: 460px; overflow: hidden;
+    background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.015));
+    border: 1px solid rgba(255,255,255,.16); border-radius: 14px;
+  }
+  .tile {
+    position: absolute; width: 46px; height: 46px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px; font-weight: 800; color: #10122a; cursor: pointer;
+    box-shadow: 0 3px 0 rgba(0,0,0,.35); transition: transform .08s ease, filter .08s ease;
+    line-height: 1;
+  }
+  .tile:hover { filter: brightness(1.12); }
+  .tile.v1 { background: linear-gradient(180deg, #cfe8ff, #9cc8f5); }
+  .tile.v2 { background: linear-gradient(180deg, #d8f7c5, #a5e08a); }
+  .tile.v3 { background: linear-gradient(180deg, #ffe9a8, #ffcf5c); }
+  .tile.v4 { background: linear-gradient(180deg, #ffc4d6, #ff8fb0); }
+  .tile.sel {
+    transform: scale(1.12) rotate(-4deg); outline: 3px solid #ffd166;
+    box-shadow: 0 0 14px rgba(255,209,102,.8); z-index: 5;
+  }
+  .tile.burn { animation: burn .35s ease forwards; }
+  @keyframes burn { to { opacity: 0; transform: scale(.4) rotate(20deg); } }
+  #danger {
+    position: absolute; left: 0; right: 0; bottom: 54px; height: 3px;
+    background: linear-gradient(90deg, transparent, #ff5d5d, transparent);
+    opacity: .85; pointer-events: none;
+  }
+  #dangerLabel {
+    position: absolute; right: 8px; bottom: 60px; font-size: 11px; color: #ff9a9a;
+    letter-spacing: 1px; pointer-events: none;
+  }
+  .floatScore {
+    position: absolute; font-weight: 800; font-size: 20px; color: #ffd166;
+    text-shadow: 0 2px 6px rgba(0,0,0,.6); pointer-events: none; z-index: 9;
+    animation: floatUp 1s ease-out forwards;
+  }
+  @keyframes floatUp { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-46px); } }
+  #tray {
+    margin-top: 10px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14);
+    border-radius: 12px; padding: 10px; min-height: 64px;
+  }
+  #wordRow { display: flex; align-items: center; gap: 6px; min-height: 40px; flex-wrap: wrap; }
+  #currentWord { font-size: 28px; font-weight: 800; letter-spacing: 4px; color: #fff; flex: 1; min-width: 80px; }
+  #currentWord.empty { color: #6d76a3; font-size: 15px; letter-spacing: 1px; font-weight: 400; }
+  #wordInfo { font-size: 13px; color: #aab3e0; }
+  #wordInfo.ok { color: #8be89b; font-weight: 700; }
+  #wordInfo.no { color: #ff9a9a; font-weight: 700; }
+  .btnRow { display: flex; gap: 8px; margin-top: 8px; }
+  button {
+    font-family: inherit; border: none; border-radius: 10px; padding: 10px 16px;
+    font-size: 15px; font-weight: 700; cursor: pointer; color: #10122a;
+  }
+  button:active { transform: scale(.97); }
+  #submitBtn { background: linear-gradient(180deg, #ffe27a, #ffc93c); flex: 2; }
+  #submitBtn:disabled { opacity: .45; cursor: default; }
+  #clearBtn { background: rgba(255,255,255,.16); color: #eef1ff; flex: 1; }
+  #pauseBtn { background: rgba(255,255,255,.16); color: #eef1ff; flex: 1; }
+  .overlay {
+    position: absolute; inset: 0; background: rgba(8,10,30,.88); border-radius: 14px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 22px; z-index: 20; gap: 12px;
+  }
+  .overlay h2 { font-size: 28px; letter-spacing: 2px; }
+  .overlay p { font-size: 14px; line-height: 1.65; color: #c6cdec; max-width: 400px; }
+  .overlay .keys { font-size: 13px; color: #9aa5d6; line-height: 1.8; }
+  .overlay .keys b { color: #ffd166; }
+  .bigBtn { background: linear-gradient(180deg, #ffe27a, #ffc93c); font-size: 18px; padding: 13px 34px; }
+  #finalScore { font-size: 44px; font-weight: 800; color: #ffd166; }
+  .hidden { display: none !important; }
+  #muteBtn {
+    position: absolute; top: 8px; right: 8px; z-index: 15; background: rgba(0,0,0,.35);
+    color: #eef1ff; border: 1px solid rgba(255,255,255,.25); border-radius: 8px;
+    padding: 5px 9px; font-size: 13px;
+  }
+  footer { margin-top: 12px; font-size: 12px; color: #7c86b3; text-align: center; line-height: 1.6; }
+  #field.flash { animation: redflash .35s ease; }
+  @keyframes redflash { 0% { box-shadow: inset 0 0 0 3px rgba(255,93,93,.9); } 100% { box-shadow: none; } }
+  .shake { animation: shakeA .3s ease; }
+  @keyframes shakeA { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>WORDFALL</h1>
+    <div class="tagline">Letters rain down. Catch them. Spell words. Don't let them hit the line.</div>
+  </header>
+
+  <div id="hud">
+    <span class="pill">Score <b id="score">0</b></span>
+    <span class="pill">Best <b id="best">0</b></span>
+    <span class="pill">Level <b id="level">1</b></span>
+    <span class="pill" id="comboPill">Combo <b id="combo">×1</b></span>
+    <span class="pill">Lives <span id="lives">❤❤❤</span></span>
+  </div>
+
+  <div id="fieldWrap">
+    <div id="field">
+      <button id="muteBtn" title="Mute (M)">🔊 Sound</button>
+      <div id="danger"></div>
+      <div id="dangerLabel">DANGER LINE</div>
+
+      <div class="overlay" id="startOverlay">
+        <h2>🌧️ WORDFALL</h2>
+        <p>Letters fall from the sky. <b>Click falling letters</b> (or just <b>type</b>) to collect them into a word, then hit <b>Submit</b> before they cross the red line. Valid words score points — longer words and streaks multiply your score.</p>
+        <p class="keys">
+          🖱️ Click tiles or ⌨️ type letters to collect<br>
+          <b>Enter</b> submit &nbsp;·&nbsp; <b>Backspace</b> remove last &nbsp;·&nbsp; <b>Esc</b> clear<br>
+          <b>P</b> pause &nbsp;·&nbsp; <b>M</b> mute &nbsp;·&nbsp; 3-letter minimum
+        </p>
+        <p>Every few letters, the rain spells a real word — watch for it. Letters that cross the line cost a life. You have 3.</p>
+        <button class="bigBtn" id="startBtn">▶ Start playing</button>
+      </div>
+
+      <div class="overlay hidden" id="overOverlay">
+        <h2>Game Over</h2>
+        <div id="finalScore">0</div>
+        <p id="finalStats"></p>
+        <button class="bigBtn" id="againBtn">↻ Play again</button>
+      </div>
+
+      <div class="overlay hidden" id="pauseOverlay">
+        <h2>Paused</h2>
+        <p>The letters are holding still. Take a breath.</p>
+        <button class="bigBtn" id="resumeBtn">▶ Resume</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="tray">
+    <div id="wordRow">
+      <span id="currentWord" class="empty">Click or type letters…</span>
+      <span id="wordInfo"></span>
+    </div>
+    <div class="btnRow">
+      <button id="submitBtn" disabled>✓ Submit word (Enter)</button>
+      <button id="clearBtn">✕ Clear</button>
+      <button id="pauseBtn">⏸ Pause</button>
+    </div>
+  </div>
+
+  <footer>
+    A fresh twist on word games: gravity is the timer. Words must be 3+ letters.
+    100% offline — no network, no accounts, no ads. Best score is saved on this device only.
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   WORDFALL — a falling-letters word game.
+   Pure logic is kept in plain functions so it can be tested
+   outside the browser (node --check + a small DOM-stub harness).
+   ============================================================ */
+
+// ---- Built-in dictionary (common English words, 3–8 letters) ----
+const WORDS = new Set((
+"cat dog run sun fun big red hot hat bed bee box boy bus buy car cow cup cut day did die dig dog dot dry ear eat egg end era eye fan far fat fee few fit fix fly fog for fur gap gas gem get gig god got gum gun guy hay hen her hey hid him hip his hit hog how hub hug hut ice ill ink inn jam jar jaw joy jug jut key kid kin kit lab lad lag lap law lay leg let lid lie lip log lot low mad man map mat may men met mix mom mud mug nap net new nod nor not now nut oak odd off oil old one opt orb ore our out owl own pad pal pan pat paw pay pea pen per pet pie pig pin pit pod pot pry pub pun pup put rag ram ran rap rat raw ray rib rid rig rip rob rod rot row rub rug rum rut sad sag sap saw say sea see set sew she shy sin sip sir sit six ski sky sly sob son soy spa spy sub sum tab tag tan tap tar tea ten the tie tin tip toe ton too top toy try tub tug two use van vat vet via vow war was wax way web wet who why win wit wok won yak yam yap yaw yep yes yet you zip zoo " +
+"able acid acre aged aide airy also alto area army away baby back bake ball band bank bare bark barn base bath beam bean bear beat beef been beer bell belt bend bent best beta bike bill bind bird bite blew blow blue boat body boil bold bolt bond bone book boom boot bore born boss both bowl bulk burn bush busy cafe cage cake call calm came camp cane cape card care cart case cash cast cave cell chap char chat chef chew chin chip chop cite city clad clam clan clap claw clay clip club clue coal coat code coil coin cold comb come cone cook cool cope copy cord core cork corn cost cozy crab crew crib crop crow cube cuff cult curb cure curl cute dare dark dart dash data date dawn daze dead deaf deal dear debt deck deed deep deer defy demo dent deny desk dial dice died diet dill dime dine ding dirt dish dive dock does doge doll dome done door dose dost dove down doze drab drag draw drew drip drop drum dual duck duct dude duel duet dune dusk dust duty each eager eagle early earn earth ease east easy eaten edge edit eggs else emit empty enact endow enemy enjoy enter entry envy epic era even ever every evil exact exam exec exit face fact fade fail fair fake fall fame fancy fare farm fast fate fear feat feed feel feet fell felt fence fern ferry fetch fever few fiat field fierce fiery fifth fifty fight file fill film find fine finger finish fire firm first fish fist fitch fit five fixed flag flame flank flash flat flaw flee fleet flesh flex flip float flock flood floor flour flow fluid flush flutter flyer foam focus foggy foil fold folk follow fond food fool foot ford forest forget fork form fort forth fortune forum forward found frame free freeze french fresh friend frog from front frost fruit fuel full fund funny gain game gap garden garlic gas gate gave gear gem gender general genius gentle genuine gesture get ghost giant gift girl give glad glass gleam glide global glory glove glow glue goal goat god gold golf gone good gorge got govern grab grace grade grain grand grant grape graph grasp grass grateful grave gray great green greet grid grief grin grip grit grocery ground group grow growth guarantee guard guess guest guide guilty guitar gun habit hair half hall hand handle hang happen happy hard harm harvest hat hate have hawk hay head heal health hear heart heat heavy hedge height hello help hence herb here hero hidden high hike hill hint hip hire his hit hobby hold hole holiday hollow home honest honor hope horn horse host hotel hour house however huge human humble humor hundred hunt hurry hurt husband ice icon idea ideal idle ignore ill image imagine impact import impose improve inch income indeed index indoor infant info injury inner input insect inside insight insist inspire install instance instead instrument intact intake integer intend intense intent interest internal international internet interpret into invent invest invite involve iron island issue it item itself jacket jazz jeans jewel job join joint joke journal journey joy judge juice july jump june junior jury just keen keep kept key kick kid kill kind king kiss kit kitchen knee knife knock know lab label labor lack ladder lady lake lamp land lane lap large laser last late laugh launch law lawn layer lazy lead leaf league lean learn least leather leave lecture left leg legal lemon lend length lens less lesson let level liar liberal liberty library license lid life lift light like likely limb limit line link lion lip liquid list listen little live load loan lock log logic lonely long look loose lord lose loss lot loud love low lower luck lunch lung machine mad magazine magic mail main major make male mall man manage manner many map march margin mark market marriage married marry mask mass master match mate math matter may mayor meal mean measure meat media medical meet melody member memory mental mention menu mercy mere merit mess metal meter method middle might mild mile milk mill mind mine minor minute mirror miss mission mistake mix mode model modern modest mom moment money month mood moon moral more morning most mother motion motor mount mouse mouth move movie much mud music must mutual my nail name narrow nation native nature near neat neck need needle negative neglect neighbor neither nerve nest net never new news next nice night nine no noble nod noise none noon nor north nose note nothing notice notion novel now nuclear number nurse nut object obtain obvious occasion occupy occur ocean odd off offer officer often oil old on once one only onto open opera opinion oppose option or order organ origin other ought our out outer output outside oven over owe own owner pace pack page pain paint pair palace pale pan panel panic paper parent park part party pass past path patient pattern pause pay peace peak pear pen pencil people pepper per perfect perform perhaps period permit person pet phase phone photo phrase pick picture piece pig pile pilot pin pink pipe pitch pity place plain plan plane planet plant plastic plate play plaza please plenty plot plus pocket poem poet point polar police policy polite pond pool poor pop popular port pose position positive possess possible post pot potato pound pour power praise pray precise predict prefer prepare present president press pressure pretty prevent price pride priest prime prince print prior prison private prize probably problem proceed process produce product profile profit program progress project promise prompt proof proper property propose protect proud prove provide public pull pulse pump punch pupil purchase pure purpose push put quality quarter queen question quick quiet quite quote race radio rail rain raise range rank rapid rare rate rather raw reach react read ready real reason recall receive recent recipe record red reduce refer reflect reform refuse regard region regret regular relate relax release relevant relief rely remain remember remind remote remove rent repair repeat replace reply report represent require rescue research reserve resist resolve resort resource respect respond rest result return reveal revenue review reward rice rich ride right ring rise risk river road roar rock role roll roof room root rope rose rough round route row royal rub rude rug rule run rural rush sad safe sail salad sale salt same sample sand save say scale scan scare scene scheme school science scope score scout scrap screen screw sea seal search season seat second secret section sector secure see seed seek seem segment seize select self sell send senior sense sent series serious serve session set settle seven several severe shade shadow shake shall shame shape share sharp she sheep sheet shelf shell shift shine ship shirt shock shoe shoot shop shore short shot should shoulder shout show shower shut shy sick side sigh sight sign signal silent silk silver similar simple since sing single sink sir sister sit site six size skill skin skirt sky slave sleep slice slide slight slim slip slope slow small smart smell smile smoke smooth snake snap snow so soap social sock soft soil solar sold sole solid solve some son song soon sorry sort soul sound soup source south space spare speak special speed spell spend sphere spin spirit split spoke sport spot spread spring square stable staff stage stain stair stand star start state station stay steady steak steal steam steel steep steer stem step stick still sting stir stock stomach stone stop store storm story stove straight strange strap straw stream street stress stretch strict strike string strip stroke strong struggle student studio study stuff stupid style subject submit success such sudden suffer sugar suggest suit summer sun super supply support suppose sure surface surge surprise surround survey survive suspect sustain swallow swan swap swear sweat sweep sweet swim swing switch symbol system table tackle tail take tale talk tall tank tape target task taste tax tea teach team tear tech tell ten tend term test text than thank that the their them then theory there these they thick thin thing think third this those though thought thousand threat three throat through throw thumb thus ticket tide tie tight time tin tiny tip tire title to today toe together toilet tomato tomorrow ton tone tongue tonight too tool tooth top topic total touch tough tour toward tower town toy trace track trade trail train transfer transform translate transport travel tray tread treat tree trend trial tribe trick trip troop trouble truck true trust truth try tube tune turn twice twin type typical ugly ultimate unable uncle under union unit unite unity until up upon upper upset urban urge us use used useful user usual vacation valid valley value van various vary vast vegetable vehicle vendor venture verb verse very vet via victim victory video view village visit visual vital voice volume vote wage wait wake walk wall want war warm warn wash waste watch water wave way we weak wealth weapon wear weather web wedding week weird welcome well west wet what wheel when where which while white who whole whose why wide wife wild will win wind window wine wing winner winter wipe wire wise wish with within without witness wolf woman wonder wood wool word work world worry worth would wound wrap write wrong yard year yellow yes yet yield you young your youth zero zone zoo quiz apple pizza zebra black about ask become begin believe bring include continue change understand create consider appear expect build decide happy water music love time good play game word fall rain star moon fish bird tree book cake milk door ball blue green small great first last over under with from that this have will your think know want look make take give find tell work call try need feel leave mean keep seem help talk turn start show hear move live happen write sit stand lose pay meet set learn lead watch follow stop speak read spend grow open walk teach offer remember serve die send stay cut reach kill remain suggest raise pass sell require report pull king queen quick jump jazz").split(/\s+/).filter(Boolean));
+
+const LETTER_VALUES = { A:1,E:1,I:1,O:1,U:1,L:1,N:1,S:1,T:1,R:1, D:2,G:2, B:3,C:3,M:3,P:3, F:4,H:4,V:4,W:4,Y:4, K:5, J:8,X:8, Q:10,Z:10 };
+const VOWELS = "AEIOU";
+const LETTER_BAG = "AAAAAAAAABBCCDDDDEEEEEEEEEEEEFFGGGHHIIIIIIIIIJKLLLLMMNNNNNNOOOOOOOOPPQRRRRRRSSSSTTTTTTUUUUVVWWXYYZ";
+const RARE_BONUS = { J:8, X:8, Q:10, Z:10, K:5 };
+
+function isValidWord(w) {
+  if (!w || w.length < 3 || w.length > 8) return false;
+  return WORDS.has(w.toLowerCase());
+}
+function letterValue(ch) { return LETTER_VALUES[ch] || 1; }
+function scoreWord(word, streak) {
+  let base = 0;
+  for (const ch of word) base += letterValue(ch);
+  const lenBonus = word.length >= 5 ? 2 : 1;
+  const mult = Math.max(1, Math.min(streak, 4));
+  return base * lenBonus * mult;
+}
+function pickLetter(rng) {
+  return LETTER_BAG[Math.floor(rng() * LETTER_BAG.length)];
+}
+function makeRng(seed) {
+  let s = seed >>> 0;
+  return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+}
+
+// ---- Game state ----
+const FIELD_W = 480, FIELD_H = 460, TILE = 46, COLS = 8, DANGER_Y = FIELD_H - 54 - TILE;
+const state = {
+  running: false, paused: false, over: false,
+  tiles: [], selected: [], score: 0, best: 0, lives: 3,
+  streak: 0, wordsFound: 0, level: 1, lettersCaught: 0,
+  spawnTimer: 0, wordDrip: null, lastTime: 0, muted: false,
+};
+let rng = makeRng((Date.now() % 2147483647) || 12345);
+let tileId = 0;
+
+function loadBest() {
+  try { state.best = parseInt(localStorage.getItem("wordfall-best") || "0", 10) || 0; }
+  catch (e) { state.best = 0; }
+}
+function saveBest() {
+  try { localStorage.setItem("wordfall-best", String(state.best)); } catch (e) {}
+}
+function levelSpeed() { return 26 + (state.level - 1) * 7; }           // px per second
+function spawnInterval() { return Math.max(520, 1150 - (state.level - 1) * 90); } // ms
+function levelThreshold() { return state.level * 150; }
+
+function colX(col) { return 8 + col * ((FIELD_W - 16 - TILE) / (COLS - 1)); }
+
+// ---- Audio (tiny WebAudio blips, no assets) ----
+let audioCtx = null;
+function beep(freq, dur, type, vol) {
+  if (state.muted) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || "sine"; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol || 0.06, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch (e) {}
+}
+const sfx = {
+  pick: () => beep(660, 0.07, "sine", 0.05),
+  good: () => { beep(523, 0.1, "sine", 0.07); setTimeout(() => beep(784, 0.14, "sine", 0.07), 90); },
+  bad: () => beep(160, 0.22, "sawtooth", 0.05),
+  life: () => beep(110, 0.4, "sawtooth", 0.07),
+  level: () => { beep(587, 0.1, "triangle", 0.07); setTimeout(() => beep(880, 0.16, "triangle", 0.07), 100); },
+};
+
+// ---- DOM helpers (guarded so node harnesses can stub document) ----
+function el(id) { return document.getElementById(id); }
+function updateHud() {
+  el("score").textContent = state.score;
+  el("best").textContent = state.best;
+  el("level").textContent = state.level;
+  el("combo").textContent = "×" + Math.max(1, Math.min(state.streak, 4));
+  el("comboPill").classList.toggle("hot", state.streak >= 3);
+  el("lives").textContent = "❤".repeat(state.lives) + "🖤".repeat(Math.max(0, 3 - state.lives));
+  el("submitBtn").disabled = state.selected.length < 3;
+}
+function renderWord() {
+  const w = el("currentWord"), info = el("wordInfo");
+  const word = state.selected.map(t => t.letter).join("");
+  if (!word) {
+    w.textContent = "Click or type letters…";
+    w.classList.add("empty"); info.textContent = ""; info.className = "";
+    el("submitBtn").disabled = true;
+    return;
+  }
+  w.textContent = word; w.classList.remove("empty");
+  if (word.length < 3) { info.textContent = "need 3+ letters"; info.className = ""; }
+  else if (isValidWord(word)) {
+    info.textContent = "✓ " + scoreWord(word, state.streak + 1) + " pts";
+    info.className = "ok";
+  } else { info.textContent = "not a word"; info.className = "no"; }
+  el("submitBtn").disabled = word.length < 3;
+}
+function floatScore(x, y, text) {
+  const f = document.createElement("div");
+  f.className = "floatScore"; f.textContent = text;
+  f.style.left = x + "px"; f.style.top = y + "px";
+  el("field").appendChild(f);
+  setTimeout(() => f.remove(), 1000);
+}
+
+// ---- Tiles ----
+function spawnTile(letter, col) {
+  const c = (col === undefined) ? Math.floor(rng() * COLS) : col;
+  const t = {
+    id: ++tileId, letter: letter || pickLetter(rng),
+    x: colX(c), y: -TILE - rng() * 30, speed: levelSpeed() * (0.85 + rng() * 0.3),
+    node: null, selected: false,
+  };
+  const d = document.createElement("div");
+  d.className = "tile v" + Math.min(4, letterValue(t.letter));
+  d.textContent = t.letter;
+  d.style.left = t.x + "px"; d.style.top = t.y + "px";
+  d.addEventListener("click", () => selectTile(t));
+  t.node = d;
+  el("field").appendChild(d);
+  state.tiles.push(t);
+  return t;
+}
+function planWordDrip() {
+  // Every so often, seed the rain with the letters of a real word,
+  // so there is always something spellable on screen.
+  const arr = Array.from(WORDS);
+  const w = arr[Math.floor(rng() * arr.length)].toUpperCase();
+  state.wordDrip = { letters: w.split(""), idx: 0 };
+}
+function spawnStep(dtMs) {
+  state.spawnTimer += dtMs;
+  if (state.spawnTimer >= spawnInterval()) {
+    state.spawnTimer = 0;
+    if (!state.wordDrip || state.wordDrip.idx >= state.wordDrip.letters.length) {
+      if (rng() < 0.45) planWordDrip(); else state.wordDrip = null;
+    }
+    if (state.wordDrip && state.wordDrip.idx < state.wordDrip.letters.length) {
+      spawnTile(state.wordDrip.letters[state.wordDrip.idx++]);
+    } else {
+      spawnTile();
+    }
+  }
+}
+function moveTiles(dtSec) {
+  for (const t of state.tiles) {
+    t.y += t.speed * dtSec;
+    if (t.node) t.node.style.top = t.y + "px";
+  }
+}
+function burnCrossed() {
+  for (const t of [...state.tiles]) {
+    if (t.y >= DANGER_Y) removeTile(t, true);
+  }
+}
+function removeTile(t, crossed) {
+  const i = state.tiles.indexOf(t);
+  if (i >= 0) state.tiles.splice(i, 1);
+  const si = state.selected.indexOf(t);
+  if (si >= 0) state.selected.splice(si, 1);
+  if (t.node) {
+    if (crossed) { t.node.classList.add("burn"); setTimeout(() => t.node && t.node.remove(), 350); }
+    else t.node.remove();
+  }
+  if (crossed) {
+    state.lives -= 1; state.streak = 0;
+    sfx.life();
+    el("field").classList.remove("flash"); void el("field").offsetWidth;
+    el("field").classList.add("flash");
+    floatScore(t.x, DANGER_Y - 10, "−1 ❤");
+    updateHud();
+    if (state.lives <= 0) gameOver();
+  }
+}
+
+// ---- Selection & submission ----
+function selectTile(t) {
+  if (!state.running || state.paused || state.over) return;
+  if (t.selected) return;
+  t.selected = true;
+  state.selected.push(t);
+  if (t.node) t.node.classList.add("sel");
+  sfx.pick();
+  renderWord();
+}
+function deselectLast() {
+  const t = state.selected.pop();
+  if (t) { t.selected = false; if (t.node) t.node.classList.remove("sel"); }
+  renderWord();
+}
+function clearSelection() {
+  for (const t of state.selected) { t.selected = false; if (t.node) t.node.classList.remove("sel"); }
+  state.selected = [];
+  renderWord();
+}
+function typeLetter(ch) {
+  if (!state.running || state.paused || state.over) return;
+  ch = ch.toUpperCase();
+  if (!/[A-Z]/.test(ch)) return;
+  // Grab the lowest (closest to danger) unselected tile with that letter.
+  let bestT = null;
+  for (const t of state.tiles) {
+    if (!t.selected && t.letter === ch && (!bestT || t.y > bestT.y)) bestT = t;
+  }
+  if (bestT) selectTile(bestT);
+}
+function submitWord() {
+  if (!state.running || state.paused || state.over) return;
+  const word = state.selected.map(t => t.letter).join("");
+  if (word.length < 3) return;
+  if (!isValidWord(word)) {
+    state.streak = 0;
+    sfx.bad();
+    const tray = el("tray");
+    tray.classList.remove("shake"); void tray.offsetWidth; tray.classList.add("shake");
+    setTimeout(() => tray.classList.remove("shake"), 350);
+    renderWord(); updateHud();
+    return;
+  }
+  const pts = scoreWord(word, state.streak + 1);
+  state.score += pts;
+  state.streak += 1;
+  state.wordsFound += 1;
+  state.lettersCaught += word.length;
+  const avgX = state.selected.reduce((s, t) => s + t.x, 0) / state.selected.length;
+  const avgY = state.selected.reduce((s, t) => s + t.y, 0) / state.selected.length;
+  floatScore(avgX, avgY, "+" + pts);
+  for (const t of [...state.selected]) removeTile(t, false);
+  state.selected = [];
+  sfx.good();
+  if (state.score > state.best) { state.best = state.score; saveBest(); }
+  if (state.score >= levelThreshold()) {
+    state.level += 1;
+    sfx.level();
+    floatScore(150, 120, "LEVEL " + state.level + " — faster rain!");
+  }
+  renderWord(); updateHud();
+}
+
+// ---- Game flow ----
+function resetGame() {
+  for (const t of [...state.tiles]) removeTile(t, false);
+  state.tiles = []; state.selected = [];
+  state.score = 0; state.lives = 3; state.streak = 0; state.wordsFound = 0;
+  state.level = 1; state.lettersCaught = 0; state.spawnTimer = 0;
+  state.wordDrip = null; state.over = false; state.paused = false;
+  rng = makeRng((Date.now() % 2147483647) || 12345);
+  document.querySelectorAll(".floatScore").forEach(n => n.remove());
+  renderWord(); updateHud();
+}
+function startGame() {
+  resetGame();
+  state.running = true;
+  el("startOverlay").classList.add("hidden");
+  el("overOverlay").classList.add("hidden");
+  el("pauseOverlay").classList.add("hidden");
+  state.lastTime = performance.now();
+  requestAnimationFrame(tick);
+}
+function gameOver() {
+  state.over = true; state.running = false;
+  el("finalScore").textContent = state.score;
+  el("finalStats").textContent =
+    state.wordsFound + " words spelled · " + state.lettersCaught + " letters caught · reached level " + state.level +
+    (state.score >= state.best && state.score > 0 ? " · new best!" : "");
+  el("overOverlay").classList.remove("hidden");
+  updateHud();
+}
+function togglePause() {
+  if (!state.running || state.over) return;
+  state.paused = !state.paused;
+  el("pauseOverlay").classList.toggle("hidden", !state.paused);
+  el("pauseBtn").textContent = state.paused ? "▶ Resume" : "⏸ Pause";
+  if (!state.paused) { state.lastTime = performance.now(); requestAnimationFrame(tick); }
+}
+function tick(now) {
+  if (!state.running || state.paused || state.over) return;
+  const dtMs = Math.min(100, now - state.lastTime);
+  state.lastTime = now;
+  spawnStep(dtMs);
+  moveTiles(dtMs / 1000);
+  burnCrossed();
+  requestAnimationFrame(tick);
+}
+
+// ---- Wiring ----
+function init() {
+  loadBest();
+  updateHud(); renderWord();
+  el("startBtn").addEventListener("click", startGame);
+  el("againBtn").addEventListener("click", startGame);
+  el("resumeBtn").addEventListener("click", togglePause);
+  el("submitBtn").addEventListener("click", submitWord);
+  el("clearBtn").addEventListener("click", clearSelection);
+  el("pauseBtn").addEventListener("click", togglePause);
+  el("muteBtn").addEventListener("click", () => {
+    state.muted = !state.muted;
+    el("muteBtn").textContent = state.muted ? "🔇 Muted" : "🔊 Sound";
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); submitWord(); }
+    else if (e.key === "Backspace") { e.preventDefault(); deselectLast(); }
+    else if (e.key === "Escape") { clearSelection(); }
+    else if (e.key === "p" || e.key === "P") { togglePause(); }
+    else if (e.key === "m" || e.key === "M") { el("muteBtn").click(); }
+    else if (/^[a-zA-Z]$/.test(e.key)) { typeLetter(e.key); }
+  });
+}
+// ---- ?shot= scenes (deterministic states for screenshots) ----
+// ?shot=start  show the start overlay (default)
+// ?shot=play   game running, letters mid-fall
+// ?shot=score  a word just submitted, score popup held on screen
+// ?shot=end    game-over screen
+// &seed=N reseeds the letter rain so a scene repeats.
+function shotParam() {
+  try {
+    if (typeof location === "undefined") return null;
+    return new URLSearchParams(location.search).get("shot");
+  } catch (e) { return null; }
+}
+function seedParam() {
+  try {
+    if (typeof location === "undefined") return null;
+    const s = new URLSearchParams(location.search).get("seed");
+    return s === null ? null : (parseInt(s, 10) || 1);
+  } catch (e) { return null; }
+}
+function placeTile(letter, col, y) {
+  const t = spawnTile(letter, col);
+  t.y = y;
+  if (t.node) t.node.style.top = y + "px";
+  return t;
+}
+function applyShotScene() {
+  const shot = shotParam();
+  if (!shot || shot === "start") return; // default: start overlay as loaded
+  const seed = seedParam();
+  if (seed !== null) rng = makeRng(seed);
+  if (shot === "play") {
+    startGame();
+    // A field already alive: letters at staggered heights.
+    placeTile("S", 0, 60); placeTile("U", 1, 130); placeTile("N", 2, 90);
+    placeTile("R", 3, 200); placeTile("A", 4, 150); placeTile("I", 5, 240);
+    placeTile("N", 6, 110);
+    return;
+  }
+  stageShotScene(shot);
+}
+function floatScoreSticky(x, y, text) {
+  // Like floatScore, but the popup stays put for a screenshot
+  // (the normal one fades after 1s).
+  const f = document.createElement("div");
+  f.className = "floatScore"; f.textContent = text;
+  f.style.left = x + "px"; f.style.top = y + "px";
+  f.style.animationPlayState = "paused";
+  el("field").appendChild(f);
+  return f;
+}
+function stageShotScene(shot) {
+  if (shot === "score") {
+    startGame();
+    state.streak = 2; // submitting makes it x3 and lights the combo pill
+    const pts = scoreWord("PIZZA", state.streak + 1);
+    const tiles = [
+      placeTile("P", 1, 180), placeTile("I", 2, 220),
+      placeTile("Z", 3, 190), placeTile("Z", 4, 230), placeTile("A", 5, 200),
+    ];
+    const avgX = tiles.reduce((s, t) => s + t.x, 0) / tiles.length;
+    const avgY = tiles.reduce((s, t) => s + t.y, 0) / tiles.length;
+    for (const t of tiles) selectTile(t);
+    submitWord();
+    floatScoreSticky(avgX, avgY - 30, "+" + pts);
+    state.paused = true; // freeze the rain; no pause overlay
+    return;
+  }
+  if (shot === "end") {
+    startGame();
+    state.score = 120; state.wordsFound = 6; state.lettersCaught = 28; state.level = 2;
+    if (state.score > state.best) { state.best = state.score; saveBest(); }
+    updateHud();
+    gameOver();
+    return;
+  }
+}
+function bootWithShot() { init(); applyShotScene(); }
+if (typeof document !== "undefined" && document.readyState !== "loading") bootWithShot();
+else if (typeof document !== "undefined") document.addEventListener("DOMContentLoaded", bootWithShot);
+
+// Expose internals for the node test harness (harmless in the browser).
+if (typeof module !== "undefined") module.exports = { WORDS, isValidWord, scoreWord, letterValue, pickLetter, makeRng, state, spawnTile, selectTile, submitWord, typeLetter, resetGame, startGame, gameOver, levelSpeed, spawnInterval };
+</script>
+</body>
+</html>
